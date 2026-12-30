@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#075985">
+  <title>Water Quality Field Logger</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="brandmark">WQ</div><div><strong>Water Quality Field Logger</strong><small>Field monitoring and records</small></div></div>
+  <div class="top-actions"><span id="connectionBadge" class="badge">Checking connection…</span><button id="installBtn" class="btn btn-light hidden">Install app</button></div>
+</header>
+
+<main class="container">
+  <section class="intro">
+    <div><p class="eyebrow">FIELD DATA CAPTURE</p><h1>Water quality monitoring</h1><p class="muted">Record pH, turbidity and free residual chlorine with a timestamp and GPS position.</p></div>
+    <div class="userbox"><span id="userLabel">Not signed in</span><button id="signOutBtn" class="btn btn-light btn-small hidden">Sign out</button></div>
+  </section>
+
+  <section id="setupNotice" class="notice notice-warn hidden">
+    <strong>Central database not configured.</strong>
+    <p>The app is fully usable for local/offline capture. To enable shared multi-user synchronisation, follow the setup steps in <code>README.md</code> and enter your Supabase project details in <code>config.js</code>.</p>
+  </section>
+
+  <section class="grid">
+    <div class="panel form-panel">
+      <div class="panel-heading"><div><p class="eyebrow">NEW RECORD</p><h2>Sample measurements</h2></div><span class="step">01 / Capture</span></div>
+      <form id="recordForm">
+        <div class="field"><label for="sampleId">Automatically generated Sample ID</label><input id="sampleId" readonly aria-readonly="true"><small>Unique format: WQ-YYYYMMDD-unique code. Generated when this record is saved.</small></div>
+        <div class="field"><label for="samplingPoint">Sampling point <span class="required">*</span></label><input id="samplingPoint" required maxlength="120" placeholder="e.g. Reservoir 1 / Town Centre"></div>
+        <div class="three-fields">
+          <div class="field"><label for="ph">pH <span class="required">*</span></label><input id="ph" type="number" min="0" max="14" step="0.01" required placeholder="0–14"><small>pH units</small></div>
+          <div class="field"><label for="turbidity">Turbidity <span class="required">*</span></label><input id="turbidity" type="number" min="0" step="0.01" required placeholder="e.g. 1.5"><small>NTU</small></div>
+          <div class="field"><label for="frc">Free chlorine <span class="required">*</span></label><input id="frc" type="number" min="0" step="0.01" required placeholder="e.g. 0.5"><small>mg/L</small></div>
+        </div>
+        <div class="field"><label for="remarks">Remarks <span class="optional">optional</span></label><textarea id="remarks" rows="2" maxlength="500" placeholder="Observations, weather, instrument details…"></textarea></div>
+        <div class="field"><label for="evidenceImage">Image evidence <span class="optional">optional</span></label><input id="evidenceImage" type="file" accept="image/*" capture="environment"><small>Attach a photo of the sampling point, field conditions, test kit or instrument display. Images are compressed before saving.</small><img id="evidencePreview" class="evidence-preview hidden" alt="Selected image evidence preview"></div>
+        <div class="location-card">
+          <div class="location-icon">⌖</div><div class="location-copy"><strong>GPS location</strong><span id="gpsStatus">Location will be requested when you save.</span><small id="gpsDetails">Allow location access in your browser when prompted.</small></div><button type="button" id="gpsBtn" class="btn btn-light btn-small">Get GPS</button>
+        </div>
+        <div class="form-footer"><span class="muted tiny">Date and time are captured automatically when saved (Zambia time, CAT).</span><button class="btn btn-primary" type="submit" id="saveBtn">Save record <span>→</span></button></div>
+      </form>
+      <div id="formMessage" class="form-message" role="status"></div>
+    </div>
+
+    <aside class="side-column">
+      <div class="panel status-panel"><p class="eyebrow">DATABASE STATUS</p><div class="status-line"><span class="status-dot local"></span><div><strong>On-device storage</strong><small>Active – IndexedDB</small></div></div><div class="status-line"><span id="cloudDot" class="status-dot"></span><div><strong>Central database</strong><small id="cloudStatus">Not configured</small></div></div><div class="status-line"><span class="status-dot"></span><div><strong>Excel export</strong><small>Download records as .xlsx</small></div></div></div>
+      <div class="panel stats-panel"><p class="eyebrow">RECORD OVERVIEW</p><div class="stats"><div><strong id="totalCount">0</strong><span>Total records</span></div><div><strong id="pendingCount">0</strong><span>Awaiting sync</span></div></div><button id="syncBtn" class="btn btn-outline full" disabled>Sync pending records</button><p class="tiny muted" id="syncHint">Sign in and configure Supabase to synchronise records.</p></div>
+      <div class="panel tip-panel"><strong>Field note</strong><p>Check that the instrument is calibrated and record units consistently. GPS accuracy depends on the device and environment.</p></div>
+    </aside>
+  </section>
+
+  <section class="panel records-panel">
+    <div class="panel-heading records-heading"><div><p class="eyebrow">LOCAL + CLOUD RECORDS</p><h2>Captured readings</h2></div><div class="record-actions"><input id="searchInput" class="search" placeholder="Search location or sample ID"><button id="exportBtn" class="btn btn-primary">Export Excel ↓</button></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Date & time</th><th>Sample / Sampling point</th><th>pH</th><th>Turbidity<br><small>NTU</small></th><th>Free chlorine<br><small>mg/L</small></th><th>GPS coordinates</th><th>Evidence</th><th>Sync</th></tr></thead><tbody id="recordsBody"><tr><td colspan="7" class="empty">No records yet. Add your first field reading above.</td></tr></tbody></table></div>
+    <div class="table-foot"><span id="recordSummary">Showing 0 records</span><span class="tiny muted">Records are stored locally first.</span></div>
+  </section>
+
+  <footer>Water Quality Field Logger <span>•</span> Local time: Africa/Lusaka (CAT, UTC+2)</footer>
+</main>
+
+<div id="authModal" class="modal hidden">
+  <div class="modal-card"><button class="modal-close" id="closeAuth">×</button><p class="eyebrow">CENTRAL DATABASE</p><h2>Analyst sign in</h2><p class="muted small">Sign in to synchronise records with your organisation's shared database.</p>
+    <form id="authForm"><div class="field"><label for="email">Email</label><input id="email" type="email" required autocomplete="username"></div><div class="field"><label for="password">Password</label><input id="password" type="password" required minlength="6" autocomplete="current-password"></div><div class="auth-actions"><button class="btn btn-primary" type="submit">Sign in</button><button class="btn btn-light" type="button" id="signUpBtn">Create account</button></div></form><p id="authMessage" class="form-message"></p><p class="tiny muted">Account creation may require email verification, depending on your Supabase settings.</p>
+  </div>
+</div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
